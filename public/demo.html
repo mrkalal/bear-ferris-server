@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bear Ferris — Demo Test</title>
+<style>body{font-family:system-ui;background:#123;color:#fff;padding:16px}button{padding:12px;margin:4px;border-radius:12px;border:0;font-weight:700;cursor:pointer}
+.item{background:#ffb020}.side{background:#5ee07a}.chip{background:#fff}.chip.on{background:#ff5252;color:#fff}</style></head><body>
+<h2>🐻 Bear Ferris Demo (server test)</h2>
+<p>Round: <b id="round">-</b> · Time: <b id="time">-</b> · Pool: <b id="pool">0</b> · Balance: <b id="bal">-</b></p>
+<p id="msg"></p><div id="chips"></div><div id="items"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const q=new URLSearchParams(location.search);
+const userId=q.get('user')||'demo1', name=q.get('name')||'Demo', token=q.get('token')||'demo-token';
+let chip=1000, items={};
+const socket=io();
+async function balance(){const d=await(await fetch('/api/balance?userId='+userId+'&name='+encodeURIComponent(name)+'&token='+token)).json();
+document.getElementById('bal').textContent=Number(d.balance||0).toLocaleString('en-IN');}
+socket.on('state',s=>{items=s.items;
+document.getElementById('round').textContent=s.round?s.round.id+' '+s.round.phase:'OFF';
+document.getElementById('time').textContent=s.round?s.round.secondsLeft+'s':'-';
+document.getElementById('pool').textContent=s.pool.toLocaleString('en-IN');
+document.getElementById('chips').innerHTML=s.chips.map(c=>`<button class="chip ${c===chip?'on':''}" onclick="chip=${c};render()">${c}</button>`).join('');
+render(s);});
+function render(s){const totals=(s&&s.round)?s.round.totals:{};
+document.getElementById('items').innerHTML=
+Object.entries(items).map(([k,v])=>`<button class="item" onclick="bet('${k}')">${v.label} x${v.multiplier}<br>${(totals[k]||0).toLocaleString('en-IN')}</button>`).join('')+
+`<br><button class="side" onclick="bet('salad')">🥗 Salad</button><button class="side" onclick="bet('pizza')">🍕 Pizza</button>`;}
+function bet(item){socket.emit('bet',{userId,name,token,item,amount:chip},r=>{
+document.getElementById('msg').textContent=r.ok?('Bet lag gayi: '+item+' '+chip):('Error: '+r.error);balance();});}
+socket.on('result',d=>{document.getElementById('msg').textContent='Result: '+d.result.label+' x'+d.result.multiplier;balance();});
+balance();
+</script></body></html>

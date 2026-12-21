@@ -1,0 +1,79 @@
+<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bear Ferris — Admin Panel</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#1b1035;color:#fff;margin:0;padding:16px}
+h1{font-size:20px}.card{background:#2a1b52;border-radius:14px;padding:14px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.big{font-size:22px;font-weight:800}.lbl{opacity:.75;font-size:12px}
+input,button{padding:10px;border-radius:10px;border:0;font-size:15px}
+button{background:#ffb020;font-weight:700;cursor:pointer}
+label{display:block;margin:8px 0 3px;font-size:13px;opacity:.85}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px;border-bottom:1px solid #ffffff22;text-align:left}
+.hide{display:none}.green{color:#5ee07a}.red{color:#ff7b7b}
+</style></head><body>
+<h1>🐻 Bear Ferris Wheel — Admin Panel</h1>
+<div id="login" class="card">
+  <label>Admin password</label>
+  <input id="pw" type="password" placeholder="password"> <button onclick="login()">Login</button>
+  <p id="loginErr" class="red"></p>
+</div>
+<div id="panel" class="hide">
+  <div class="grid">
+    <div class="card"><div class="lbl">Round / Phase</div><div class="big" id="round">-</div></div>
+    <div class="card"><div class="lbl">Is round total bet</div><div class="big" id="roundBet">0</div></div>
+    <div class="card"><div class="lbl">Salad/Pizza Pool</div><div class="big" id="pool">0</div></div>
+    <div class="card"><div class="lbl">Aaj ka profit</div><div class="big" id="todayProfit">0</div></div>
+    <div class="card"><div class="lbl">Total profit (all time)</div><div class="big" id="allProfit">0</div></div>
+    <div class="card"><div class="lbl">Actual RTP %</div><div class="big" id="rtp">0</div></div>
+  </div>
+  <div class="card">
+    <h3>Settings</h3>
+    <label>Game ON/OFF</label><select id="gameOn"><option value="1">ON</option><option value="0">OFF</option></select>
+    <label>Winning RTP % (85 = company profit target ~15%)</label><input id="targetRtp" type="number">
+    <label>Profit control strength 0-100 (0=random)</label><input id="profitControlStrength" type="number">
+    <label>Betting time (seconds)</label><input id="bettingSeconds" type="number">
+    <label>Result time (seconds)</label><input id="resultSeconds" type="number">
+    <label>Min bet</label><input id="minBet" type="number">
+    <label>Max bet per item</label><input id="maxBetPerItem" type="number">
+    <label>Salad/Pizza multiplier</label><input id="sideMultiplier" type="number">
+    <label>Pool % (har bet se)</label><input id="poolPercent" type="number">
+    <label>Max payout per round (0=unlimited)</label><input id="maxPayoutPerRound" type="number">
+    <label>Chips (comma se)</label><input id="chips" type="text">
+    <p><button onclick="saveSettings()">Save Settings</button> <button onclick="resetPool()">Pool Reset</button> <span id="saveMsg" class="green"></span></p>
+  </div>
+  <div class="card"><h3>Round History</h3><div style="overflow:auto"><table>
+    <thead><tr><th>Round</th><th>Result</th><th>Total Bet</th><th>Payout</th><th>Profit</th><th>Pool Won</th><th>Time</th></tr></thead>
+    <tbody id="history"></tbody></table></div></div>
+  <div class="card"><h3>Top Users (demo wallet)</h3><div style="overflow:auto"><table>
+    <thead><tr><th>User</th><th>Balance</th><th>Total Bet</th><th>Total Win</th></tr></thead>
+    <tbody id="users"></tbody></table></div></div>
+</div>
+<script>
+let token=localStorage.getItem('bearAdminToken')||'';
+const fmt=n=>Number(n||0).toLocaleString('en-IN');
+async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token}});const d=await r.json();if(!d.ok)throw new Error(d.error||'error');return d;}
+async function login(){try{const d=await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:document.getElementById('pw').value})});
+token=d.token;localStorage.setItem('bearAdminToken',token);show();}catch(e){document.getElementById('loginErr').textContent=e.message;}}
+function show(){document.getElementById('login').classList.add('hide');document.getElementById('panel').classList.remove('hide');refresh();setInterval(refresh,3000);}
+async function refresh(){try{const d=await api('/api/admin/stats');
+document.getElementById('round').textContent=d.state.round?d.state.round.id+' · '+d.state.round.phase+' · '+d.state.round.secondsLeft+'s':'OFF';
+document.getElementById('roundBet').textContent=fmt(d.state.round?d.state.round.totalBet:0);
+document.getElementById('pool').textContent=fmt(d.pool);
+document.getElementById('todayProfit').textContent=fmt(d.today.profit);
+document.getElementById('allProfit').textContent=fmt(d.allTime.profit);
+document.getElementById('rtp').textContent=d.actualRtp+'%';
+const s=d.settings;for(const k of['targetRtp','profitControlStrength','bettingSeconds','resultSeconds','minBet','maxBetPerItem','sideMultiplier','poolPercent','maxPayoutPerRound'])
+ if(document.activeElement.id!==k)document.getElementById(k).value=s[k];
+document.getElementById('gameOn').value=s.gameOn?'1':'0';
+if(document.activeElement.id!=='chips')document.getElementById('chips').value=s.chips.join(',');
+const h=await api('/api/admin/rounds');
+document.getElementById('history').innerHTML=h.rounds.map(r=>`<tr><td>${r.id}</td><td>${r.result}</td><td>${fmt(r.totalBet)}</td><td>${fmt(r.totalPayout)}</td><td class="${r.profit>=0?'green':'red'}">${fmt(r.profit)}</td><td>${fmt(r.poolWon)}</td><td>${new Date(r.settledAt).toLocaleString()}</td></tr>`).join('');
+document.getElementById('users').innerHTML=d.users.map(u=>`<tr><td>${u.name} (${u.userId})</td><td>${fmt(u.balance)}</td><td>${fmt(u.totalBet)}</td><td>${fmt(u.totalWin)}</td></tr>`).join('');
+}catch(e){if(String(e.message).includes('login')){localStorage.removeItem('bearAdminToken');location.reload();}}}
+async function saveSettings(){const body={gameOn:document.getElementById('gameOn').value==='1',chips:document.getElementById('chips').value.split(',').map(Number)};
+for(const k of['targetRtp','profitControlStrength','bettingSeconds','resultSeconds','minBet','maxBetPerItem','sideMultiplier','poolPercent','maxPayoutPerRound'])body[k]=Number(document.getElementById(k).value);
+await api('/api/admin/settings',{method:'POST',body:JSON.stringify(body)});
+document.getElementById('saveMsg').textContent='Saved ✓';refresh();}
+async function resetPool(){await api('/api/admin/pool/reset',{method:'POST',body:'{}'});refresh();}
+if(token)show();
+</script></body></html>
